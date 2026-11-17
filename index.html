@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10283f">
+  <title>CABINET MÉDICAL PRO · Pneumologie</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#dashboard" aria-label="Accueil CABINET MÉDICAL PRO">
+        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30"/><circle cx="20" cy="20" r="16"/></svg></span>
+        <span><strong>CABINET MÉDICAL</strong><small>PRO <i>·</i> PNEUMOLOGIE</small></span>
+      </a>
+      <div class="nav-caption">ESPACE DE TRAVAIL</div>
+      <nav class="navigation" aria-label="Navigation principale">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">◫</span> Tableau de bord</button>
+        <button class="nav-item" data-page="patients"><span class="nav-icon">♙</span> Patients <span class="nav-count" id="patientCount">0</span></button>
+        <button class="nav-item" data-page="consultations"><span class="nav-icon">♡</span> Consultations</button>
+        <button class="nav-item" data-page="finances"><span class="nav-icon">▤</span> Finances</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="security-note"><span class="security-dot"></span><div><strong>Stockage local</strong><small>Données sur cet appareil</small></div></div><button id="themeToggle" class="theme-toggle"><span>◐</span> Apparence <span class="theme-label">Sombre</span></button><div class="sidebar-foot">Version initiale · Données locales</div></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><button class="mobile-menu" id="mobileMenu" aria-label="Ouvrir la navigation">☰</button><div class="breadcrumb">Cabinet <span>/</span> <strong id="crumb">Tableau de bord</strong></div><div class="top-actions"><span class="today-label" id="todayLabel"></span><span class="avatar">CM</span><span class="user-label">Espace médecin</span></div></header>
+      <div class="content">
+        <section class="page active" id="page-dashboard">
+          <div class="welcome-row"><div><div class="eyebrow">VOTRE ACTIVITÉ EN UN COUP D’ŒIL</div><h1>Bonjour, <span>Docteur</span> <span class="wave">✳</span></h1><p class="muted">Voici le résumé de votre cabinet aujourd’hui.</p></div><button class="button primary" data-action="new-consult"><span>＋</span> Nouvelle consultation</button></div>
+          <div class="stat-grid">
+            <article class="stat-card"><div class="stat-top"><span>Consultations du jour</span><span class="stat-icon blue">♡</span></div><strong id="todayConsults">0</strong><small>Consultations enregistrées</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Nouveaux patients</span><span class="stat-icon teal">♙</span></div><strong id="newPatients">0</strong><small>Fiches créées aujourd’hui</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Recettes du jour</span><span class="stat-icon gold">◈</span></div><strong id="todayRevenue">0 <em>DA</em></strong><small>Paiements enregistrés</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Recettes du mois</span><span class="stat-icon purple">▤</span></div><strong id="monthRevenue">0 <em>DA</em></strong><small>Depuis le début du mois</small></article>
+          </div>
+          <div class="dashboard-grid"><section class="panel activity-panel"><div class="panel-heading"><div><h2>Activité du cabinet</h2><p class="muted">Consultations des 7 derniers jours</p></div><span class="period-pill">Cette semaine</span></div><div class="chart" id="activityChart" aria-label="Graphique des consultations"></div></section>
+            <section class="panel quick-panel"><div class="panel-heading"><div><h2>Accès rapide</h2><p class="muted">Les actions essentielles</p></div></div><button class="quick-action" data-action="new-patient"><span class="quick-icon mint">♙</span><span><strong>Ajouter un patient</strong><small>Créer un nouveau dossier</small></span><b>→</b></button><button class="quick-action" data-action="new-consult"><span class="quick-icon sky">♡</span><span><strong>Démarrer une consultation</strong><small>Saisir une visite médicale</small></span><b>→</b></button><button class="quick-action" data-action="new-payment"><span class="quick-icon sand">▤</span><span><strong>Enregistrer un paiement</strong><small>Ajouter une recette au journal</small></span><b>→</b></button></section>
+          </div>
+          <section class="panel recent-panel"><div class="panel-heading"><div><h2>Consultations récentes</h2><p class="muted">Les dernières visites enregistrées</p></div><button class="text-button" data-goto="consultations">Tout afficher →</button></div><div class="table-wrap"><table><thead><tr><th>PATIENT</th><th>DATE</th><th>MOTIF</th><th>DIAGNOSTIC SAISI</th></tr></thead><tbody id="recentRows"></tbody></table><div class="empty-state" id="recentEmpty"><span>♡</span><strong>Pas encore de consultation</strong><small>Les visites enregistrées apparaîtront ici.</small></div></div></section>
+          <div class="medical-notice"><span>ⓘ</span><p><strong>Outil de gestion, pas d’aide au diagnostic.</strong> Toutes les observations et interprétations médicales sont saisies et validées par le médecin.</p></div>
+        </section>
+        <section class="page" id="page-patients"><div class="page-heading"><div><div class="eyebrow">DOSSIERS MÉDICAUX</div><h1>Patients</h1><p class="muted">Retrouvez et gérez les dossiers de votre cabinet.</p></div><button class="button primary" data-action="new-patient">＋ Nouveau patient</button></div><div class="panel list-panel"><div class="list-toolbar"><label class="search-box"><span>⌕</span><input id="patientSearch" type="search" placeholder="Rechercher un patient, téléphone, identifiant…"></label><span class="result-count" id="patientResultCount">0 dossier</span></div><div class="table-wrap"><table><thead><tr><th>IDENTIFIANT</th><th>PATIENT</th><th>ÂGE / SEXE</th><th>TÉLÉPHONE</th><th>AJOUTÉ LE</th><th></th></tr></thead><tbody id="patientRows"></tbody></table><div class="empty-state" id="patientsEmpty"><span>♙</span><strong>Aucun patient pour le moment</strong><small>Ajoutez un patient pour commencer son dossier médical.</small><button class="button secondary small" data-action="new-patient">＋ Ajouter un patient</button></div></div></div></section>
+        <section class="page" id="page-consultations"><div class="page-heading"><div><div class="eyebrow">SUIVI MÉDICAL</div><h1>Consultations</h1><p class="muted">Historique des consultations saisies dans le cabinet.</p></div><button class="button primary" data-action="new-consult">＋ Nouvelle consultation</button></div><div class="panel list-panel"><div class="list-toolbar"><label class="search-box"><span>⌕</span><input id="consultSearch" type="search" placeholder="Rechercher par patient, motif ou diagnostic…"></label><span class="result-count" id="consultResultCount">0 visite</span></div><div class="table-wrap"><table><thead><tr><th>DATE</th><th>PATIENT</th><th>MOTIF</th><th>CONSTANTES</th><th>DIAGNOSTIC SAISI</th></tr></thead><tbody id="consultRows"></tbody></table><div class="empty-state" id="consultsEmpty"><span>♡</span><strong>Aucune consultation enregistrée</strong><small>Une consultation sauvegardée apparaîtra dans cet historique.</small><button class="button secondary small" data-action="new-consult">＋ Démarrer une consultation</button></div></div></div></section>
+        <section class="page" id="page-finances"><div class="page-heading"><div><div class="eyebrow">SUIVI DE CAISSE</div><h1>Finances</h1><p class="muted">Paiements, prestations et recettes du cabinet.</p></div><button class="button primary" data-action="new-payment">＋ Enregistrer un paiement</button></div><div class="finance-stats"><article class="stat-card"><div class="stat-top"><span>Recettes du jour</span><span class="stat-icon gold">◈</span></div><strong id="financeToday">0 <em>DA</em></strong></article><article class="stat-card"><div class="stat-top"><span>Recettes du mois</span><span class="stat-icon teal">▤</span></div><strong id="financeMonth">0 <em>DA</em></strong></article><article class="stat-card"><div class="stat-top"><span>Recettes cumulées</span><span class="stat-icon blue">↗</span></div><strong id="financeTotal">0 <em>DA</em></strong></article></div><div class="panel list-panel"><div class="panel-heading finance-heading"><div><h2>Journal des paiements</h2><p class="muted">Paiements saisis dans l’application</p></div><button class="button secondary small" id="exportCsv">↓ Exporter CSV</button></div><div class="table-wrap"><table><thead><tr><th>DATE</th><th>PATIENT</th><th>PRESTATION</th><th>MONTANT REÇU</th><th>MODE</th><th></th></tr></thead><tbody id="paymentRows"></tbody></table><div class="empty-state" id="paymentsEmpty"><span>▤</span><strong>Aucun paiement enregistré</strong><small>Enregistrez une recette pour alimenter votre journal.</small></div></div></div><div class="medical-notice"><span>ⓘ</span><p>Les montants sont exprimés en dinars algériens (DA). Les exports sont générés localement dans votre navigateur.</p></div></section>
+      </div>
+    </main>
+  </div>
+  <div class="modal-backdrop" id="modalBackdrop" aria-hidden="true"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><div><div class="eyebrow" id="modalEyebrow">DOSSIER PATIENT</div><h2 id="modalTitle">Nouveau patient</h2></div><button class="close-button" id="modalClose" aria-label="Fermer">×</button></div><div id="modalBody"></div></section></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
