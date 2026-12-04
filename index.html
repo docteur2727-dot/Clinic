@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Clinic Dr Bendriss</title>
+<style>
+:root{--b:#0a89c6;--bd:#07699a;--bg:#f5f8fb;--t:#1c2733;--g:#6b7a8c;--l:#dde5ee;--r:#c0392b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t);font-size:16px}
+header{background:#fff;border-bottom:1px solid var(--l);padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--b);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+header .who{flex:1;font-size:13px;color:var(--g);line-height:1.2}header .who b{color:var(--t);font-size:15px}
+main{padding:14px 14px 90px;max-width:720px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--l);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:12px 4px;font-size:13px;color:var(--g)}
+nav button.on{color:var(--b);font-weight:700;border-top:3px solid var(--b);padding-top:9px}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(20,40,60,.07)}
+h2{margin:4px 0 12px;font-size:20px}h3{margin:0 0 8px;font-size:16px}
+label{display:block;font-size:13px;color:var(--g);margin:12px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--l);border-radius:10px;font-size:16px;background:#fff;color:var(--t);font-family:inherit}
+textarea{min-height:80px;resize:vertical}
+.btn{background:var(--b);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:600}
+.btn2{background:#eef3f8;color:var(--t);border:0;border-radius:10px;padding:12px 18px;font-size:16px}
+.btn.full{width:100%;margin-top:16px}.danger{color:var(--r)}
+.row{display:flex;gap:10px;margin-top:14px}.row>*{flex:1}
+.item{padding:12px 4px;border-bottom:1px solid var(--l)}.item:last-child{border:0}
+.item small{color:var(--g);display:block}
+.err{color:var(--r);font-size:14px;margin-top:10px;min-height:18px}
+.ok{color:#17803d;font-size:14px;margin-top:10px}
+.tag{display:inline-block;font-size:12px;background:#e4f2fa;color:var(--bd);border-radius:6px;padding:2px 8px;margin-left:6px}
+.kv{margin:10px 0}.kv span{display:block;font-size:12px;color:var(--g)}.kv div{white-space:pre-wrap}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+.mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
+.center{max-width:380px;margin:8vh auto 0}
+@media print{body{background:#fff!important;color:#111!important}header,nav,.no-print,#modal{display:none!important}main{max-width:none;padding:0}.card{box-shadow:none;border:0}}
+.service-total{font-size:20px;font-weight:800;color:var(--bd)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script>
+'use strict';
+/* ===== Outils ===== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const digits=s=>String(s||'').replace(/\D/g,'');
+const uid=()=>crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]&15;return(c==='x'?r:(r&3|8)).toString(16)}));
+const b64=buf=>{let s='';const a=new Uint8Array(buf);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s)};
+const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const enc=new TextEncoder(),dec=new TextDecoder();
+const fmtDT=t=>{const d=new Date(t);return d.toLocaleDateString('fr-FR')+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ===== Base locale (IndexedDB) ===== */
+let db;
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('clinic_bendriss',1);
+ r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'k'});d.createObjectStore('users',{keyPath:'id'});d.createObjectStore('patients',{keyPath:'id'});d.createObjectStore('audit',{keyPath:'id',autoIncrement:true});d.createObjectStore('backups',{keyPath:'day'})};
+ r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
+const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const getAll=n=>req(db.transaction(n).objectStore(n).getAll());
+const getOne=(n,k)=>req(db.transaction(n).objectStore(n).get(k));
+const put=(n,v)=>new Promise((res,rej)=>{const t=db.transaction(n,'readwrite');t.objectStore(n).put(v);t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)});
+const delKey=(n,k)=>new Promise((res,rej)=>{const t=db.transaction(n,'readwrite');t.objectStore(n).delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)});
+
+/* ===== Chiffrement : une clé de données (DEK) protégée par le PIN de chaque utilisateur ===== */
+let DEK=null;
+async function kek(pin,salt){const m=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function aesEnc(key,bytes){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes);return{iv:b64(iv),ct:b64(ct)}}
+const aesDec=(key,o)=>crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},key,unb64(o.ct));
+const encObj=o=>aesEnc(DEK,enc.encode(JSON.stringify(o)));
+const decObj=async r=>JSON.parse(dec.decode(await aesDec(DEK,r)));
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function wrapFor(pin){const salt=crypto.getRandomValues(new Uint8Array(16));const k=await kek(pin,salt);
+ return{salt:b64(salt),wrap:await aesEnc(k,await crypto.subtle.exportKey('raw',DEK))}}
+const importDEK=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',true,['encrypt','decrypt']);
+function checkPin(p){if(!/^\d{6,12}$/.test(p))throw'Le PIN doit contenir 6 à 12 chiffres.'}
+
+/* ===== Session, rôles ===== */
+const ROLES={medecin:'Médecin',secretaire:'Secrétaire',infirmier:'Infirmier'};
+const FIELDS={ident:['nom','prenom','naissance','annee','ageSaisie','sexe','tel','adresse'],med:['atcdMed','atcdChir','allergies','traitements'],notes:['notes']};
+let S={user:null},P=[],HAS_USERS=false,view='patients',cur=null,q='',idle;
+const role=()=>S.user.role;
+const canSee=g=>g==='ident'||(g==='med'&&role()==='medecin')||(g==='notes'&&role()==='medecin');
+const canEdit=g=>role()==='medecin'||(g==='ident'&&(role()==='infirmier'||role()==='secretaire'));
+const canAnyEdit=()=>role()==='medecin'||role()==='infirmier'||role()==='secretaire';
+const isDoc=()=>S.user&&role()==='medecin';
+
+async function audit(action,pid,fields){try{await put('audit',await encObj({t:Date.now(),u:S.user.username,a:action,pid:pid||null,f:fields||null}))}catch(e){console.error('audit')}}
+async function loadPatients(){const rows=await getAll('patients');P=await Promise.all(rows.map(decObj))}
+
+async function setup(name,username,pin,pin2){
+ name=name.trim();username=norm(username);
+ if(!name||!username)throw'Nom et identifiant obligatoires.';
+ checkPin(pin);if(pin!==pin2)throw'Les deux PIN ne sont pas identiques.';
+ DEK=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+ const w=await wrapFor(pin);
+ const u={id:uid(),username,name,role:'medecin',active:true,fails:0,lockUntil:0,...w};
+ await put('users',u);await put('meta',{k:'schema',v:1});
+ HAS_USERS=true;S.user=u;P=[];await audit('creation_compte_medecin');startSession()}
+
+async function login(username,pin){
+ const u=(await getAll('users')).find(x=>x.username===norm(username)&&x.active);
+ const bad='Identifiant ou PIN incorrect.';
+ if(!u)throw bad;
+ if(u.lockUntil>Date.now())throw'Compte bloqué après plusieurs erreurs. Réessayez dans '+Math.ceil((u.lockUntil-Date.now())/60000)+' min.';
+ try{const k=await kek(pin,unb64(u.salt));DEK=await importDEK(await aesDec(k,u.wrap))}
+ catch(e){DEK=null;u.fails=(u.fails||0)+1;if(u.fails%5===0)u.lockUntil=Date.now()+Math.min(60,5*2**(u.fails/5-1))*60000;await put('users',u);throw bad}
+ u.fails=0;u.lockUntil=0;await put('users',u);S.user=u;await loadPatients();await audit('connexion');startSession();autoBackup()}
+
+function startSession(){view='patients';cur=null;q='';resetIdle();render()}
+function logout(){DEK=null;P=[];S.user=null;clearTimeout(idle);closeModal();render()}
+function resetIdle(){clearTimeout(idle);if(S.user)idle=setTimeout(logout,5*60*1000)}
+['click','keydown','touchstart'].forEach(e=>document.addEventListener(e,resetIdle,{passive:true}));
+
+/* ===== Sauvegardes ===== */
+async function makeSnapshot(){
+ const data={};for(const n of['meta','users','patients','audit'])data[n]=await getAll(n);
+ return JSON.stringify({app:'clinic-bendriss',v:1,created:Date.now(),sha256:await sha(JSON.stringify(data)),data})}
+async function autoBackup(){try{
+ const d=today();if(await getOne('backups',d))return;
+ await put('backups',{day:d,snap:await makeSnapshot()});
+ const all=(await getAll('backups')).map(b=>b.day).sort().reverse();
+ for(const k of all.slice(10))await delKey('backups',k)}catch(e){console.error('autobackup')}}
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),15000)}
+async function exportBackup(){const s=await makeSnapshot();download('clinic-bendriss-'+today()+'.cbk',s);await audit('export_sauvegarde');
+ $('#bkmsg').innerHTML='<div class="ok">Fichier généré. Vérifiez qu\'il apparaît bien dans vos téléchargements, puis copiez-le sur la clé USB.</div>'}
+async function restoreFrom(text){
+ let o;try{o=JSON.parse(text)}catch(e){throw'Fichier illisible.'}
+ if(!o||o.app!=='clinic-bendriss'||!o.data)throw'Ce n\'est pas une sauvegarde Clinic Dr Bendriss.';
+ if(await sha(JSON.stringify(o.data))!==o.sha256)throw'Sauvegarde corrompue (contrôle d\'intégrité échoué). Rien n\'a été modifié.';
+ await put('backups',{day:'avant-restauration-'+new Date().toISOString(),snap:await makeSnapshot()});
+ await new Promise((res,rej)=>{const names=['meta','users','patients','audit'];const t=db.transaction(names,'readwrite');
+  for(const n of names){const s=t.objectStore(n);s.clear();for(const v of(o.data[n]||[]))s.put(v)}
+  t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)});
+ HAS_USERS=(await getAll('users')).length>0;logout()}
+
+/* ===== Interface ===== */
+function modal(title,html,onOk,okLabel){
+ $('#modal').innerHTML='<div class="mbox"><h3>'+esc(title)+'</h3><div>'+html+'</div><div class="err" id="merr"></div><div class="row"><button class="btn2" onclick="closeModal()">Annuler</button>'+(onOk?'<button class="btn" id="mok">'+esc(okLabel||'Valider')+'</button>':'')+'</div></div>';
+ $('#modal').style.display='flex';
+ if(onOk)$('#mok').onclick=async()=>{try{await onOk();closeModal()}catch(e){$('#merr').textContent=typeof e==='string'?e:(e&&e.message)||'Erreur'}}}
+function closeModal(){$('#modal').style.display='none';$('#modal').innerHTML=''}
+const errMsg=e=>typeof e==='string'?e:(e&&e.message)||'Erreur inattendue.';
+
+function render(){
+ const A=$('#app');
+ if(!window.crypto||!crypto.subtle||!window.indexedDB){A.innerHTML='<main><div class="card"><h2>Environnement non compatible</h2><p>Le chiffrement ou le stockage local n\'est pas disponible dans ce contexte (page ouverte en <b>file://</b> ?). L\'application doit être servie en contexte sécurisé (APK Capacitor ou https://localhost).</p></div></main>';return}
+ if(!S.user)return renderAuth();
+ const tabs=[['patients','Patients']];
+ if(isDoc())tabs.push(['recettes','Recettes'],['tarifs','Tarifs'],['users','Utilisateurs'],['journal','Journal'],['backup','Sauvegarde']);
+ let body='';
+ if(view==='patients')body=vList();else if(view==='patient')body=vPatient();else if(view==='form')body=vForm();
+ else if(view==='recettes')body=vRecettes();else if(view==='tarifs')body=vTarifs();else if(view==='users')body=vUsers();else if(view==='journal')body='<div class="card">Chargement…</div>';else if(view==='backup')body=vBackup();
+ A.innerHTML='<header><div class="logo">Rx</div><div class="who"><b>'+esc(S.user.name)+'</b><br>'+(isDoc()?'ESPACE MÉDECIN':role()==='secretaire'?'ESPACE SECRÉTARIAT':'ESPACE INFIRMIÈRE')+'</div><button class="btn2" onclick="myPin()">Mon PIN</button><button class="btn2" onclick="logout()">Verrouiller</button></header><main>'+body+'</main><nav>'+tabs.map(t=>'<button class="'+((view===t[0]||(t[0]==='patients'&&['patient','form'].includes(view)))?'on':'')+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>').join('')+'</nav>';
+ if(view==='journal')vJournal()}
+function go(v){view=v;cur=null;render()}
+
+function renderAuth(){
+ const A=$('#app');
+ if(!HAS_USERS){A.innerHTML='<div class="center card"><h2>Première utilisation</h2><p style="color:var(--g)">Création du compte médecin. Le PIN protège toutes les données : <b>s\'il est perdu, les données sont irrécupérables</b>. Notez-le en lieu sûr.</p><label>Nom complet</label><input id="s_name" placeholder="Dr BENDRISS MOHAMMED"><label>Identifiant</label><input id="s_user" autocapitalize="none" placeholder="docteur"><label>PIN (6 à 12 chiffres)</label><input id="s_pin" type="password" inputmode="numeric"><label>Confirmer le PIN</label><input id="s_pin2" type="password" inputmode="numeric"><div class="err" id="aerr"></div><button class="btn full" onclick="doSetup()">Créer et ouvrir</button></div>';return}
+ A.innerHTML='<div class="center card"><h2>Clinic Dr Bendriss</h2><label>Identifiant</label><input id="l_user" autocapitalize="none"><label>PIN</label><input id="l_pin" type="password" inputmode="numeric"><div class="err" id="aerr"></div><button class="btn full" onclick="doLogin()">Ouvrir</button></div>'}
+async function doSetup(){try{$('#aerr').textContent='Création…';await setup($('#s_name').value,$('#s_user').value,$('#s_pin').value,$('#s_pin2').value)}catch(e){$('#aerr').textContent=errMsg(e)}}
+async function doLogin(){try{$('#aerr').textContent='Vérification…';await login($('#l_user').value,$('#l_pin').value)}catch(e){$('#aerr').textContent=errMsg(e)}}
+
+/* --- Patients --- */
+function yearOf(p){return p.naissance?p.naissance.slice(0,4):(p.annee||'')}
+function age(p){const y=yearOf(p);if(!y&&p.ageSaisie)return Number(p.ageSaisie)+' ans (saisi)';if(!y)return'';const n=new Date();
+ if(p.naissance){const b=new Date(p.naissance);let a=n.getFullYear()-b.getFullYear();const m=n.getMonth()-b.getMonth();if(m<0||(m===0&&n.getDate()<b.getDate()))a--;return a+' ans'}
+ return(n.getFullYear()-Number(y))+' ans (approx.)'}
+function listHTML(){
+ const t=norm(q),td=digits(q);
+ let r=P.slice().sort((a,b)=>norm(a.nom+a.prenom).localeCompare(norm(b.nom+b.prenom)));
+ if(t)r=r.filter(p=>norm(p.nom+' '+p.prenom).includes(t)||norm(p.prenom+' '+p.nom).includes(t)||(td&&digits(p.tel).includes(td)));
+ if(!r.length)return'<div class="item" style="color:var(--g)">Aucun patient.</div>';
+ return r.slice(0,60).map(p=>'<div class="item" onclick="openP(\''+esc(p.id)+'\')"><b>'+esc(p.nom.toUpperCase())+' '+esc(p.prenom)+'</b>'+(p._conflict?'<span class="tag" style="background:#fde7e4;color:var(--r)">conflit</span>':'')+'<small>'+esc(age(p))+(p.tel?' · '+esc(p.tel):'')+'</small></div>').join('')+(r.length>60?'<div class="item" style="color:var(--g)">Affinez la recherche ('+r.length+' résultats).</div>':'')}
+function vList(){return'<h2>Patients ('+P.length+')</h2><input id="q" placeholder="Rechercher : nom, prénom ou téléphone" value="'+esc(q)+'" oninput="q=this.value;$(\'#list\').innerHTML=listHTML()">'+(canAnyEdit()?'<button class="btn full" onclick="newP()">+ Nouveau patient</button>':'')+'<div class="card" style="margin-top:14px" id="list">'+listHTML()+'</div>'}
+async function openP(id){cur=P.find(p=>p.id===id);view='patient';render();await audit('consultation_dossier',id)}
+function newP(){cur=null;view='form';render()}
+function kv(l,v){return v?'<div class="kv"><span>'+l+'</span><div>'+esc(v)+'</div></div>':''}
+function vPatient(){const p=cur;if(!p)return'';
+ let conflitBox=p._conflict?'<div class="card" style="border:1px solid var(--r)"><h3 class="danger">Conflit de modification</h3><p style="color:var(--g);font-size:14px">Ce dossier a aussi été modifié sur un autre appareil. Choisissez la version à garder : l’autre sera remplacée.</p><div class="row"><button class="btn2" onclick="resolveConflict(\''+esc(p.id)+'\',\'server\')">Garder la version du serveur</button><button class="btn" onclick="resolveConflict(\''+esc(p.id)+'\',\'mine\')">Garder ma version</button></div></div>':'';
+ let h='<div class="row" style="margin:0 0 12px"><button class="btn2" onclick="go(\'patients\')">← Retour</button>'+(canAnyEdit()?'<button class="btn" onclick="view=\'form\';render()">Modifier</button>':'')+'</div>';
+ h+=conflitBox+'<div class="card"><h2>'+esc(p.nom.toUpperCase())+' '+esc(p.prenom)+'</h2>'+kv('Âge',age(p))+kv('Naissance',p.naissance?new Date(p.naissance).toLocaleDateString('fr-FR'):'')+kv('Sexe',p.sexe)+kv('Téléphone',p.tel)+kv('Adresse',p.adresse)+'</div>';
+ if(canSee('med'))h+='<div class="card"><h3>Dossier médical</h3>'+kv('Antécédents médicaux',p.atcdMed)+kv('Antécédents chirurgicaux',p.atcdChir)+kv('Allergies',p.allergies)+kv('Traitements habituels',p.traitements)+'</div>';
+ if(canSee('notes'))h+='<div class="card"><h3>Notes du médecin</h3>'+(p.notes?'<div class="kv"><div>'+esc(p.notes)+'</div></div>':'<span style="color:var(--g)">Aucune note.</span>')+'</div>';
+ if(isDoc())h+=medHistoryHTML(p);
+ h+='<div class="card"><h3>Prestations et frais</h3><div>'+servicesHTML(p)+'</div>'+(canAnyEdit()?'<button class="btn2 no-print" onclick="addService()">+ Ajouter une prestation</button>':'')+'</div>';
+ h+='<div class="card"><h3>Ordonnances</h3><div>'+((p.prescriptions||[]).map((r,i)=>'<div class="item"><b>Ordonnance du '+esc(new Date(r.date).toLocaleDateString('fr-FR'))+'</b><small>'+esc(r.diagnosis||'Prescription')+'</small><button class="btn2 no-print" onclick="printPrescription('+i+')">Afficher / Imprimer</button></div>').join('')||'<span style="color:var(--g)">Aucune ordonnance.</span>')+'</div>'+(isDoc()?'<button class="btn no-print" onclick="newPrescription()">+ Nouvelle ordonnance</button>':'')+'</div>';
+ return h}
+function inp(f,l,p,type,area){const v=esc((p||{})[f]||'');return'<label>'+l+'</label>'+(area?'<textarea id="f_'+f+'">'+v+'</textarea>':'<input id="f_'+f+'" type="'+(type||'text')+'" value="'+v+'">')}
+function vForm(){const p=cur||{};
+ let h='<h2>'+(cur?'Modifier le patient':'Nouveau patient')+'</h2><div class="card">';
+ if(canEdit('ident'))h+=inp('nom','Nom *',p)+inp('prenom','Prénom *',p)+inp('naissance','Date de naissance',p,'date')+inp('annee','Année de naissance (si connue)',p,'number')+inp('ageSaisie','Âge en années (si date inconnue)',p,'number')+'<label>Sexe</label><select id="f_sexe"><option value="">—</option><option'+(p.sexe==='Homme'?' selected':'')+'>Homme</option><option'+(p.sexe==='Femme'?' selected':'')+'>Femme</option></select>'+inp('tel','Téléphone',p,'tel')+inp('adresse','Adresse',p);
+ if(canEdit('med')&&canSee('med'))h+=inp('atcdMed','Antécédents médicaux',p,0,1)+inp('atcdChir','Antécédents chirurgicaux',p,0,1)+inp('allergies','Allergies',p,0,1)+inp('traitements','Traitements habituels',p,0,1);
+ if(canEdit('notes')&&canSee('notes'))h+=inp('notes','Notes du médecin',p,0,1);
+ h+='<div class="err" id="ferr"></div><div class="row"><button class="btn2" onclick="'+(cur?'view=\'patient\';render()':'go(\'patients\')')+'">Annuler</button><button class="btn" onclick="savePatient()">Enregistrer</button></div></div>';return h}
+async function savePatient(){
+ const old=cur,p=Object.assign({},old||{id:uid(),created:Date.now()});
+ for(const g in FIELDS)if(canEdit(g)&&canSee(g))for(const f of FIELDS[g]){const el=$('#f_'+f);if(el)p[f]=el.value.trim()}
+ const fe=m=>{$('#ferr').textContent=m};
+ if(!p.nom||!p.prenom)return fe('Nom et prénom obligatoires.');
+ if(p.naissance&&p.annee)p.annee='';
+ if(p.annee&&(p.annee<1900||p.annee>new Date().getFullYear()))return fe('Année de naissance invalide.');
+ const key=norm(p.nom)+'|'+norm(p.prenom),y=yearOf(p);
+ const same=P.filter(x=>x.id!==p.id&&norm(x.nom)+'|'+norm(x.prenom)===key);
+ if(y&&same.some(x=>yearOf(x)===y))return fe('Ce patient existe déjà (même nom, prénom et naissance). Recherchez-le dans la liste.');
+ const phoneDup=digits(p.tel).length>=8&&P.some(x=>x.id!==p.id&&digits(x.tel)===digits(p.tel));
+ const go2=async()=>{try{
+  const changed=old?Object.keys(p).filter(k=>p[k]!==old[k]):null;
+  p.updated=Date.now();p._dirty=true;
+  await put('patients',Object.assign({id:p.id},await encObj(p)));
+  if(old)Object.assign(old,p);else P.push(p);
+  await audit(old?'modif_patient':'creation_patient',p.id,changed);
+  cur=P.find(x=>x.id===p.id);view='patient';render();cloudSyncSoon()}catch(e){fe('Échec de l\'enregistrement : '+errMsg(e))}};
+ if(phoneDup||(same.length&&!y))modal('Doublon possible','<p>Un patient avec le même téléphone ou le même nom existe déjà. Voulez-vous quand même enregistrer ce dossier ?</p>',async()=>{await go2()},'Enregistrer quand même');
+ else await go2()}
+
+/* --- Prestations, frais et ordonnances --- */
+function servicesHTML(p){
+ const a=p.services||[];
+ if(!a.length)return '<p style="color:var(--g)">Aucune prestation enregistrée.</p>';
+ return a.map((x,i)=>'<div class="item"><b>'+esc(x.label)+'</b><small>'+esc(x.date||'')+' · '+esc(x.by||'')+'</small><span>'+Number(x.amount||0).toLocaleString('fr-FR')+' DA</span>'+(canAnyEdit()?'<button class="btn2 no-print" style="float:right;padding:5px 10px" onclick="removeService('+i+')">Supprimer</button>':'')+'</div>').join('')+'<p class="service-total">Total : '+a.reduce((n,x)=>n+Number(x.amount||0),0).toLocaleString('fr-FR')+' DA</p>';
+}
+async function persistCurrentPatient(){
+ const p=P.find(x=>x.id===cur.id);if(!p)return;
+ p._dirty=true;p.updated=Date.now();await put('patients',Object.assign({id:p.id},await encObj(p)));cur=p;render();cloudSyncSoon();
+}
+async function addService(){
+ if(!cur)return;
+ const T=await getTarifs();window.__T=T;
+ const opts=T.map((t,i)=>'<option value="'+i+'">'+esc(t.label)+' — '+Number(t.amount).toLocaleString('fr-FR')+' DA</option>').join('')+'<option value="">Autre (saisie libre)</option>';
+ modal('Ajouter une prestation','<label>Acte</label><select id="sv_pre" onchange="svPick()">'+opts+'</select><label>Libellé</label><input id="sv_label" value="'+esc(T[0].label)+'"><label>Tarif (DA)</label><input id="sv_amount" type="number" min="0" step="50" inputmode="numeric" value="'+Number(T[0].amount)+'"><label>Date</label><input id="sv_date" type="date" value="'+today()+'">',async()=>{
+  const label=$('#sv_label').value.trim(),amount=Number($('#sv_amount').value);
+  if(!label)throw'Indiquez la prestation.';if(!Number.isFinite(amount)||amount<0)throw'Tarif invalide.';
+  cur.services=cur.services||[];cur.services.push({id:uid(),label,amount,date:$('#sv_date').value||today(),by:S.user.name});cur.updated=Date.now();
+  await persistCurrentPatient();await audit('ajout_prestation',cur.id,[label,String(amount)]);
+ },'Ajouter');
+}
+function svPick(){const v=$('#sv_pre').value;if(v==='')return;const t=window.__T[Number(v)];$('#sv_label').value=t.label;$('#sv_amount').value=t.amount}
+
+/* --- Tarifs et recettes --- */
+const TARIFS_DEFAULT=[{code:'consult',label:'Consultation',amount:1500},{code:'spiro',label:'Spirométrie',amount:1500},{code:'radio',label:'Radiologie',amount:1500},{code:'consult_radio',label:'Consultation + radiologie',amount:2500},{code:'consult_spiro',label:'Consultation + spirométrie',amount:2500},{code:'all3',label:'Consultation + spirométrie + radiologie',amount:3500}];
+async function getTarifs(){const m=await getOne('meta','tarifs');return m&&Array.isArray(m.v)&&m.v.length?m.v:TARIFS_DEFAULT}
+function vTarifs(){setTimeout(loadTarifs,0);return '<h2>Tarifs (DA)</h2><div class="card" id="tfbox">Chargement…</div><div class="card"><p style="color:var(--g);font-size:14px;margin:0">Les tarifs sont partagés avec l’infirmière. Une connexion Internet est nécessaire pour les modifier.</p></div>'}
+async function loadTarifs(){const T=await getTarifs();const el=$('#tfbox');if(!el)return;
+ el.innerHTML=T.map(t=>'<label>'+esc(t.label)+'</label><input id="tf_'+esc(t.code)+'" type="number" min="0" step="50" inputmode="numeric" value="'+Number(t.amount)+'">').join('')+'<div id="tfmsg"></div><button class="btn full" onclick="saveTarifsUI()">Enregistrer les tarifs</button>'}
+async function saveTarifs(){
+ const T=await getTarifs();
+ const list=T.map(t=>{const v=Number(($('#tf_'+t.code)||{}).value);if(!Number.isInteger(v)||v<0)throw 'Tarif invalide pour « '+t.label+' ».';return{code:t.code,label:t.label,amount:v}});
+ if(!navigator.onLine||!clinicSB||!cloudProfile)throw 'Connexion Internet requise pour modifier les tarifs.';
+ const ts=new Date().toISOString();
+ const {error}=await clinicSB.from('tarifs').upsert(list.map(t=>({clinic_id:cloudProfile.clinic_id,code:t.code,label:t.label,amount:t.amount,updated_at:ts})),{onConflict:'clinic_id,code'});
+ if(error)throw 'Enregistrement impossible : '+(error.message||'erreur serveur');
+ await put('meta',{k:'tarifs',v:list});await audit('modif_tarifs');
+ $('#tfmsg').innerHTML='<div class="ok">Tarifs enregistrés.</div>';
+}
+function saveTarifsUI(){saveTarifs().catch(e=>{$('#tfmsg').innerHTML='<div class="err">'+esc(errMsg(e))+'</div>'})}
+
+function vRecettes(){
+ const t=today(),m=t.slice(0,7),y=t.slice(0,4);
+ let jour=0,mois=0,an=0;const par={},parMois={};
+ for(const p of P)for(const s of (p.services||[])){
+  const d=String(s.date||''),a=Number(s.amount||0);
+  if(d===t)jour+=a;if(d.startsWith(m))mois+=a;
+  if(d.startsWith(y)){an+=a;par[s.label]=(par[s.label]||0)+a;const k=d.slice(5,7);parMois[k]=(parMois[k]||0)+a;}
+ }
+ const fmt=n=>Number(n).toLocaleString('fr-FR')+' DA';
+ const card=(l,v)=>'<div class="card" style="flex:1;text-align:center"><small style="color:var(--g)">'+l+'</small><div class="service-total">'+fmt(v)+'</div></div>';
+ const lignes=Object.entries(par).sort((a,b)=>b[1]-a[1]).map(([l,v])=>'<div class="item"><b>'+esc(l)+'</b><span style="float:right">'+fmt(v)+'</span></div>').join('')||'<span style="color:var(--g)">Aucune prestation cette année.</span>';
+ const mois_=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+ const lignesMois=mois_.map((nom,i)=>{const k=String(i+1).padStart(2,'0');return '<div class="item"><b>'+nom+'</b><span style="float:right">'+fmt(parMois[k]||0)+'</span></div>'}).join('');
+ return '<h2>Recettes</h2><div class="row">'+card('Aujourd’hui',jour)+card('Ce mois',mois)+card('Cette année',an)+'</div><div class="card"><h3>Par prestation ('+y+')</h3>'+lignes+'</div><div class="card"><h3>Par mois ('+y+')</h3>'+lignesMois+'</div><p style="color:var(--g);font-size:13px">Calcul à partir des données synchronisées sur cet appareil.</p>';
+}
+
+async function removeService(i){
+ if(!cur||!cur.services||!cur.services[i])return;const x=cur.services.splice(i,1)[0];cur.updated=Date.now();
+ await persistCurrentPatient();await audit('suppression_prestation',cur.id,[x.label]);
+}
+/* --- Ordonnance structurée (médecin) --- */
+const RX_VOIES=['Orale','Injectable','Inhalée','Cutanée','Oculaire','Autre'];
+let rxDraft=[],rxMeta={diag:'',advice:''};
+function rxSnap(){
+ rxMeta={diag:($('#rx_diag')||{}).value||'',advice:($('#rx_advice')||{}).value||''};
+ rxDraft=rxDraft.map((l,i)=>({med:($('#rx_m'+i)||{}).value||'',freq:($('#rx_f'+i)||{}).value||'',duree:($('#rx_d'+i)||{}).value||'',voie:($('#rx_v'+i)||{}).value||'Orale'}));
+}
+function rxRender(){
+ const rows=rxDraft.map((l,i)=>'<div class="card" style="padding:10px;margin:8px 0;box-shadow:none;border:1px solid var(--l)"><label>Médicament (DCI + dosage)</label><input id="rx_m'+i+'" value="'+esc(l.med)+'" placeholder="Amoxicilline 1 g"><div class="row"><div><label>Posologie</label><input id="rx_f'+i+'" value="'+esc(l.freq)+'" placeholder="1 cp x 2/j"></div><div><label>Durée</label><input id="rx_d'+i+'" value="'+esc(l.duree)+'" placeholder="7 jours"></div></div><label>Voie d’administration</label><select id="rx_v'+i+'">'+RX_VOIES.map(v=>'<option'+(l.voie===v?' selected':'')+'>'+v+'</option>').join('')+'</select><button class="btn2" style="margin-top:10px" onclick="rxDel('+i+')">Supprimer cette ligne</button></div>').join('');
+ modal('Nouvelle ordonnance','<label>Diagnostic / indication</label><input id="rx_diag" value="'+esc(rxMeta.diag)+'" placeholder="Facultatif"><div>'+rows+'</div><button class="btn2 full" onclick="rxAdd()">+ Ajouter un médicament</button><label>Conseils au patient</label><textarea id="rx_advice" rows="3">'+esc(rxMeta.advice)+'</textarea>',saveRx,'Enregistrer');
+}
+function rxAdd(){rxSnap();rxDraft.push({med:'',freq:'',duree:'',voie:'Orale'});rxRender()}
+function rxDel(i){rxSnap();rxDraft.splice(i,1);rxRender()}
+function newPrescription(){
+ if(!cur||!isDoc())return;
+ rxDraft=[{med:'',freq:'',duree:'',voie:'Orale'}];rxMeta={diag:'',advice:''};rxRender();
+}
+async function saveRx(){
+ rxSnap();
+ const lines=rxDraft.map(l=>({med:l.med.trim(),freq:l.freq.trim(),duree:l.duree.trim(),voie:l.voie})).filter(l=>l.med);
+ if(!lines.length)throw 'Ajoutez au moins un médicament.';
+ if(lines.some(l=>!l.freq||!l.duree))throw 'Indiquez la posologie et la durée de chaque médicament.';
+ cur.prescriptions=cur.prescriptions||[];
+ cur.prescriptions.push({id:uid(),date:today(),diagnosis:rxMeta.diag.trim(),lines,text:lines.map((l,i)=>(i+1)+'. '+l.med+' — '+l.freq+' — '+l.duree+' — '+l.voie).join('\n'),advice:rxMeta.advice.trim(),doctor:S.user.name});
+ cur.updated=Date.now();
+ await persistCurrentPatient();await audit('creation_ordonnance',cur.id);
+}
+function rxBody(rx){
+ if(!rx.lines)return '<div class="rx">'+esc(rx.text)+'</div>';
+ return '<table class="rxt"><thead><tr><th>#</th><th>Médicament</th><th>Posologie</th><th>Durée</th><th>Voie</th></tr></thead><tbody>'+rx.lines.map((l,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(l.med)+'</td><td>'+esc(l.freq)+'</td><td>'+esc(l.duree)+'</td><td>'+esc(l.voie)+'</td></tr>').join('')+'</tbody></table>';
+}
+function printPrescription(i){
+ const p=cur,rx=(p.prescriptions||[])[i];if(!rx)return;
+ const html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ordonnance</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#172536;margin:0;padding:24px}.sheet{max-width:760px;margin:auto;border:1px solid #cbd5df;padding:30px;min-height:900px}.head{display:flex;justify-content:space-between;border-bottom:3px solid #087eae;padding-bottom:18px}.doctor{font-size:22px;font-weight:bold;color:#087eae}.sub{color:#526477;font-size:13px;margin-top:5px}.patient{margin:24px 0;padding:14px;background:#f2f7fa;border-radius:8px}.rx{white-space:pre-wrap;line-height:1.9;font-size:16px;min-height:200px}.rxt{width:100%;border-collapse:collapse;margin-top:10px;min-height:200px}.rxt th,.rxt td{border-bottom:1px solid #cbd5df;padding:9px 8px;text-align:left;font-size:15px;vertical-align:top}.rxt th{color:#087eae;font-size:12px;text-transform:uppercase}.diag,.advice{margin:14px 0;white-space:pre-wrap}.foot{margin-top:70px;display:flex;justify-content:space-between}.sign{border-top:1px solid #8898a8;padding-top:8px;width:210px;text-align:center}@media print{body{padding:0}.sheet{border:0;min-height:0}}</style></head><body><div class="sheet"><div class="head"><div><div class="doctor">Dr BENDRISS MOHAMMED</div><div class="sub">Pneumologie · Mesra, Mostaganem</div><div class="sub">Ordonnance médicale</div></div><div>Date : '+esc(new Date(rx.date).toLocaleDateString('fr-FR'))+'</div></div><div class="patient"><b>Patient : </b>'+esc(p.nom.toUpperCase()+' '+p.prenom)+'<br><b>Âge : </b>'+esc(age(p)||'Non renseigné')+'<br><b>Téléphone : </b>'+esc(p.tel||'—')+'</div>'+(rx.diagnosis?'<div class="diag"><b>Indication :</b> '+esc(rx.diagnosis)+'</div>':'')+'<h2>Rx</h2>'+rxBody(rx)+(rx.advice?'<div class="advice"><b>Conseils :</b><br>'+esc(rx.advice)+'</div>':'')+'<div class="foot"><div></div><div class="sign">Cachet et signature<br>'+esc(rx.doctor||'Dr BENDRISS MOHAMMED')+'</div></div></div><script>window.onload=()=>window.print()<\/script></body></html>';
+ const w=window.open('','_blank');if(!w){alert('Autorisez les fenêtres contextuelles pour imprimer.');return;}w.document.open();w.document.write(html);w.document.close();
+}
+
+/* --- Utilisateurs --- */
+function vUsers(){return'<h2>Utilisateurs et droits d’accès</h2><div class="card"><b>Espace médecin</b><p style="color:var(--g);font-size:14px">Accès complet aux dossiers médicaux, ordonnances, utilisateurs, journal et sauvegardes.</p><b>Espace secrétariat</b><p style="color:var(--g);font-size:14px">Création des patients et mise à jour de l’identité et des prestations. Pas d’accès au médical ni aux ordonnances.</p><b>Espace infirmière</b><p style="color:var(--g);font-size:14px;margin-bottom:0">Création et mise à jour des données administratives des patients, ainsi qu’enregistrement des prestations et frais. Pas d’accès aux notes du médecin ni aux ordonnances.</p></div><div class="card" id="ulist">Chargement…</div><button class="btn full" onclick="addUser()">+ Ajouter un utilisateur</button>'+(setTimeout(loadUsers,0),'')}
+async function loadUsers(){
+ const el=$('#ulist');if(!el)return;
+ if(navigator.onLine&&clinicSB&&cloudProfile){
+  const {data,error}=await clinicSB.from('profiles').select('full_name,role,active').eq('clinic_id',cloudProfile.clinic_id).order('full_name');
+  if(!error&&data){
+   el.innerHTML=data.map(u=>'<div class="item"><b>'+esc(u.full_name)+'</b><span class="tag">'+esc(ROLES[u.role]||u.role)+'</span>'+(u.active?'':'<span class="tag" style="background:#fde7e4;color:var(--r)">désactivé</span>')+'</div>').join('')||'Aucun utilisateur.';
+   return;
+  }
+ }
+ const us=await getAll('users');
+ el.innerHTML=us.map(u=>'<div class="item"><b>'+esc(u.name||u.full_name||'')+'</b><span class="tag">'+esc(ROLES[u.role]||u.role)+'</span><small>Hors connexion : liste locale</small></div>').join('')||'Aucun utilisateur.';
+}
+
+function addUser(){
+ if(!clinicSB||!cloudProfile){modal('Ajout impossible','<p>Connectez-vous à Internet pour créer un compte. Les comptes sont créés sur le serveur du cabinet.</p>');return}
+ modal('Nouvel utilisateur','<label>Nom complet</label><input id="u_name"><label>Email (identifiant de connexion)</label><input id="u_email" type="email" autocapitalize="none"><label>Mot de passe provisoire (12 caractères minimum)</label><input id="u_pw" type="password"><label>Profil</label><select id="u_role"><option value="infirmier">Infirmier</option><option value="secretaire">Secrétaire</option></select>',async()=>{
+  const name=$('#u_name').value.trim(),email=$('#u_email').value.trim(),password=$('#u_pw').value,role=$('#u_role').value;
+  if(!name||!email)throw'Nom et email obligatoires.';
+  const {data,error}=await clinicSB.functions.invoke('create-nurse',{body:{full_name:name,email,password,role}});
+  if(error)throw 'Création impossible : '+(error.message||'erreur serveur');
+  if(data&&data.error)throw data.error;
+  await audit('creation_utilisateur',null,[email,role]);render();
+ },'Créer')}
+function resetUserPin(id){modal('Nouveau PIN','<label>Nouveau PIN (6 à 12 chiffres)</label><input id="n_pin" type="password" inputmode="numeric">',async()=>{
+ const pin=$('#n_pin').value;checkPin(pin);const u=await getOne('users',id);Object.assign(u,await wrapFor(pin),{fails:0,lockUntil:0});
+ await put('users',u);await audit('reinit_pin',null,[u.username])},'Enregistrer')}
+async function toggleUser(id){const u=await getOne('users',id);u.active=!u.active;await put('users',u);await audit(u.active?'reactivation_utilisateur':'desactivation_utilisateur',null,[u.username]);loadUsers()}
+function myPin(){modal('Changer mon PIN','<label>Nouveau PIN (6 à 12 chiffres)</label><input id="m_pin" type="password" inputmode="numeric"><label>Confirmer</label><input id="m_pin2" type="password" inputmode="numeric">',async()=>{
+ const a=$('#m_pin').value;checkPin(a);if(a!==$('#m_pin2').value)throw'Les deux PIN ne sont pas identiques.';
+ const u=await getOne('users',S.user.id);Object.assign(u,await wrapFor(a));await put('users',u);S.user=u;await audit('changement_pin')},'Enregistrer')}
+
+/* --- Consultations et examens (médecin uniquement) --- */
+const EXAM_TYPES=['Radiologie','Spirométrie','Bilan biologique','Autre'];
+function addConsult(){
+ if(!cur||!isDoc())return;
+ modal('Nouvelle consultation','<label>Date</label><input id="c_date" type="date" value="'+today()+'"><label>Motif</label><input id="c_motif"><label>Observations</label><textarea id="c_obs" rows="3"></textarea><label>Diagnostic</label><input id="c_diag"><label>Conduite à tenir</label><textarea id="c_cat" rows="2"></textarea>',async()=>{
+  const motif=$('#c_motif').value.trim();if(!motif)throw'Indiquez le motif.';
+  cur.consultations=cur.consultations||[];
+  cur.consultations.push({id:uid(),date:$('#c_date').value||today(),motif,obs:$('#c_obs').value.trim(),diag:$('#c_diag').value.trim(),cat:$('#c_cat').value.trim(),doctor:S.user.name});
+  cur.updated=Date.now();await persistCurrentPatient();await audit('creation_consultation',cur.id);
+ },'Enregistrer');
+}
+function addExam(){
+ if(!cur||!isDoc())return;
+ modal('Nouvel examen','<label>Type</label><select id="e_type">'+EXAM_TYPES.map(t=>'<option>'+t+'</option>').join('')+'</select><label>Date</label><input id="e_date" type="date" value="'+today()+'"><label>Résultat / conclusion</label><textarea id="e_res" rows="4"></textarea>',async()=>{
+  const res=$('#e_res').value.trim();if(!res)throw'Indiquez le résultat.';
+  cur.examens=cur.examens||[];
+  cur.examens.push({id:uid(),type:$('#e_type').value,date:$('#e_date').value||today(),res,doctor:S.user.name});
+  cur.updated=Date.now();await persistCurrentPatient();await audit('creation_examen',cur.id);
+ },'Enregistrer');
+}
+function medHistoryHTML(p){
+ const c=(p.consultations||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const e=(p.examens||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const dt=d=>new Date(d).toLocaleDateString('fr-FR');
+ return '<div class="card"><h3>Consultations</h3>'+(c.map(x=>'<div class="item"><b>'+esc(dt(x.date))+' — '+esc(x.motif)+'</b>'+(x.diag?'<small>Diagnostic : '+esc(x.diag)+'</small>':'')+(x.obs?'<div class="kv"><div>'+esc(x.obs)+'</div></div>':'')+(x.cat?'<small>Conduite : '+esc(x.cat)+'</small>':'')+'</div>').join('')||'<span style="color:var(--g)">Aucune consultation.</span>')+'<button class="btn2 no-print" style="margin-top:10px" onclick="addConsult()">+ Consultation</button></div>'
+  +'<div class="card"><h3>Examens réalisés</h3>'+(e.map(x=>'<div class="item"><b>'+esc(x.type)+' — '+esc(dt(x.date))+'</b><div class="kv"><div>'+esc(x.res)+'</div></div></div>').join('')||'<span style="color:var(--g)">Aucun examen.</span>')+'<button class="btn2 no-print" style="margin-top:10px" onclick="addExam()">+ Examen</button></div>';
+}
+
+/* --- Journal --- */
+const ACT={connexion:'Connexion',consultation_dossier:'Ouverture dossier',creation_patient:'Création patient',modif_patient:'Modification patient',creation_utilisateur:'Création utilisateur',reinit_pin:'Réinitialisation PIN',changement_pin:'Changement de PIN',desactivation_utilisateur:'Désactivation utilisateur',reactivation_utilisateur:'Réactivation utilisateur',export_sauvegarde:'Export sauvegarde',creation_compte_medecin:'Création compte médecin',ajout_prestation:'Ajout prestation',suppression_prestation:'Suppression prestation',creation_ordonnance:'Création ordonnance',modif_tarifs:'Modification des tarifs',resolution_conflit:'Résolution de conflit'};
+async function vJournal(){let rows=[];try{rows=await Promise.all((await getAll('audit')).map(decObj))}catch(e){}
+ rows.sort((a,b)=>b.t-a.t);const el=$('main');if(!el||view!=='journal')return;
+ el.innerHTML='<h2>Journal d\'activité</h2><div class="card">'+(rows.slice(0,200).map(r=>{const p=r.pid&&P.find(x=>x.id===r.pid);return'<div class="item"><b>'+esc(ACT[r.a]||r.a)+'</b><small>'+fmtDT(r.t)+' · '+esc(r.u)+(p?' · '+esc(p.nom+' '+p.prenom):'')+(r.f&&r.f.length?' · champs : '+esc(r.f.join(', ')):'')+'</small></div>'}).join('')||'Aucune entrée.')+'</div>'}
+
+/* --- Sauvegarde --- */
+function vBackup(){setTimeout(loadBk,0);return'<h2>Synchronisation et sauvegarde</h2><div class="card"><h3>Synchronisation sécurisée</h3><p style="color:var(--g);font-size:14px">Les dossiers administratifs et les prestations sont partagés avec l’infirmière. Les informations médicales et ordonnances restent réservées au médecin. Les modifications hors connexion seront envoyées au retour d’Internet.</p><button class="btn full" onclick="syncAll()">Synchroniser maintenant</button><div id="syncmsg" class="ok"></div></div><div class="card"><h3>Sur clé USB / stockage du téléphone</h3><p style="color:var(--g);font-size:14px">Le fichier .cbk est chiffré : il est illisible sans le PIN du médecin.</p><button class="btn full" onclick="exportBackup()">Créer un fichier de sauvegarde</button><div id="bkmsg"></div></div><div class="card"><h3>Restaurer</h3><p style="color:var(--g);font-size:14px">Remplace toutes les données actuelles (une copie de sécurité est faite avant).</p><input type="file" id="bkfile"><div class="err" id="rerr"></div><button class="btn full" onclick="askRestore()">Restaurer ce fichier</button></div><div class="card"><h3>Copies automatiques (sur cet appareil)</h3><div id="bklist">…</div><p style="color:var(--g);font-size:13px">Une copie par jour, 10 conservées. Elles protègent contre une erreur ou une corruption, mais <b>pas contre la perte du téléphone</b> : faites aussi une sauvegarde sur clé USB.</p></div>'}
+async function loadBk(){const el=$('#bklist');if(!el)return;const l=(await getAll('backups')).map(b=>b.day).sort().reverse();
+ el.innerHTML=l.map(d=>'<div class="item">'+esc(d)+' <button class="btn2" style="float:right;padding:6px 12px" onclick="restoreAuto(\''+esc(d)+'\')">Restaurer</button></div>').join('')||'Aucune pour le moment.'}
+function askRestore(){const f=$('#bkfile').files[0];if(!f){$('#rerr').textContent='Choisissez d\'abord un fichier.';return}
+ modal('Confirmer la restauration','<p>Toutes les données actuelles seront remplacées par celles du fichier. Vous devrez vous reconnecter.</p>',async()=>{await restoreFrom(await f.text())},'Restaurer')}
+function restoreAuto(d){modal('Confirmer la restauration','<p>Restaurer la copie du '+esc(d)+' ? Les données actuelles seront remplacées.</p>',async()=>{const b=await getOne('backups',d);await restoreFrom(b.snap)},'Restaurer')}
+
+/* ===== Démarrage ===== */
+(async()=>{
+ try{
+  if(window.crypto&&crypto.subtle&&window.indexedDB){await openDB();HAS_USERS=(await getAll('users')).length>0;
+   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
+ }catch(e){console.error('init')}
+ render()})();
+
+
+/* ===== Supabase Auth + synchronisation cloud =====
+   Les données restent chiffrées dans IndexedDB sur chaque appareil.
+   Supabase applique les droits RLS; la clé service_role n'est jamais côté client. */
+const CLINIC_SB_CONFIG=window.CLINIC_SUPABASE_CONFIG||{};
+const clinicSB=(window.supabase&&CLINIC_SB_CONFIG.url&&CLINIC_SB_CONFIG.anonKey)
+ ? window.supabase.createClient(CLINIC_SB_CONFIG.url,CLINIC_SB_CONFIG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})
+ : null;
+let cloudProfile=null,cloudBusy=false,cloudLastMessage='';
+function cloudStatus(msg,isError=false){cloudLastMessage=msg;const el=document.querySelector('#syncmsg');if(el){el.textContent=msg;el.className=isError?'err':'ok';}}
+function cloudSyncSoon(){if(navigator.onLine&&cloudProfile)setTimeout(()=>syncAll().catch(e=>cloudStatus('Synchronisation différée : '+errMsg(e),true)),300);}
+function cloudLocalKey(id){return 'cloud_init_'+id;}
+async function unlockWithPin(u,pin){
+ if(u.lockUntil>Date.now())throw 'PIN bloqué après plusieurs erreurs. Réessayez dans '+Math.ceil((u.lockUntil-Date.now())/60000)+' min.';
+ try{const k=await kek(pin,unb64(u.salt));DEK=await importDEK(await aesDec(k,u.wrap))}
+ catch(e){DEK=null;u.fails=(u.fails||0)+1;if(u.fails%5===0)u.lockUntil=Date.now()+Math.min(60,5*2**(u.fails/5-1))*60000;await put('users',u);throw 'PIN incorrect.'}
+ u.fails=0;u.lockUntil=0;await put('users',u);
+}
+async function cloudLogin(email,password,pin){
+ if(!clinicSB)throw 'Configuration Supabase absente. Vérifiez supabase-config.js.';
+ checkPin(pin);
+ const {data,error}=await clinicSB.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
+ if(error||!data.user)throw error||new Error('Connexion impossible.');
+ const authUser=data.user;
+ const {data:profile,error:pe}=await clinicSB.from('profiles').select('id,clinic_id,full_name,role,active').eq('id',authUser.id).single();
+ if(pe||!profile)throw new Error('Profil cabinet introuvable. Vérifiez le SQL d’initialisation des deux comptes.');
+ if(!profile.active)throw 'Ce compte a été désactivé par le médecin.';
+ if(!['medecin','infirmier','secretaire'].includes(profile.role))throw 'Rôle non autorisé.';
+ let local=await getOne('users',authUser.id);
+ if(local){
+   await unlockWithPin(local,pin);
+ }else{
+   // Migration douce des anciennes données locales du médecin, si elles existent sur cet appareil.
+   let migrated=false;
+   if(profile.role==='medecin'){
+     const oldUsers=(await getAll('users')).filter(u=>u.role==='medecin');
+     for(const old of oldUsers){try{const k=await kek(pin,unb64(old.salt));DEK=await importDEK(await aesDec(k,old.wrap));migrated=true;break}catch(_){}}
+   }
+   if(!migrated)DEK=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+   const w=await wrapFor(pin);
+   local={id:authUser.id,username:authUser.email,name:profile.full_name,full_name:profile.full_name,clinic_id:profile.clinic_id,role:profile.role,active:true,fails:0,lockUntil:0,...w};
+   await put('users',local);
+ }
+ local.clinic_id=profile.clinic_id;local.full_name=profile.full_name;await put('users',local);
+ S.user={...local,id:authUser.id,authId:authUser.id,username:authUser.email,name:profile.full_name,role:profile.role,active:true,clinic_id:profile.clinic_id};
+ cloudProfile=profile;
+ await loadPatients();startSession();
+ try{await syncAll()}catch(e){cloudStatus('Mode local : synchronisation en attente — '+errMsg(e),true)}
+}
+renderAuth=function(){
+ const A=$('#app');
+ A.innerHTML='<div class="center card"><h2>Clinic Dr Bendriss</h2><p style="color:var(--g)">Connexion sécurisée du cabinet</p><label>Email</label><input id="l_email" type="email" autocomplete="username" autocapitalize="none"><label>Mot de passe Supabase</label><input id="l_password" type="password" autocomplete="current-password"><label>PIN local (6 à 12 chiffres)</label><input id="l_pin" type="password" inputmode="numeric" autocomplete="off"><p style="font-size:12px;color:var(--g)">Le mot de passe vérifie votre compte. Le PIN chiffre les données conservées sur cet appareil.</p><div class="err" id="aerr"></div><button class="btn full" onclick="doLogin()">Se connecter</button></div>';
+};
+async function cloudOfflineLogin(email,pin){
+ checkPin(pin);const u=(await getAll('users')).find(x=>norm(x.username)===norm(email)&&x.active&&x.clinic_id);
+ if(!u)throw 'Aucun accès local hors connexion pour ce compte. Connectez-vous une première fois avec Internet.';
+ await unlockWithPin(u,pin);
+ S.user={...u,id:u.id,authId:u.id,name:u.full_name||u.name,username:u.username,role:u.role,clinic_id:u.clinic_id};
+ cloudProfile={id:u.id,clinic_id:u.clinic_id,full_name:S.user.name,role:u.role,active:true};
+ await loadPatients();startSession();cloudStatus('Mode hors connexion — les modifications seront synchronisées au retour d’Internet.');
+}
+doLogin=async function(){try{$('#aerr').textContent='Connexion…';await cloudLogin($('#l_email').value,$('#l_password').value,$('#l_pin').value)}catch(e){try{if(!navigator.onLine){await cloudOfflineLogin($('#l_email').value,$('#l_pin').value);return}}catch(offlineError){$('#aerr').textContent=errMsg(offlineError);return}$('#aerr').textContent=errMsg(e)}};
+logout=async function(){try{if(clinicSB)await clinicSB.auth.signOut()}catch(_){}DEK=null;P=[];S.user=null;cloudProfile=null;cloudBusy=false;clearTimeout(idle);closeModal();render()};
+async function cloudPushPatients(all){
+ if(!all.length)return [];
+ const {data:srv,error:se}=await clinicSB.from('patient_identity').select('id,updated_at').in('id',all.map(p=>p.id));if(se)throw se;
+ const srvMap=new Map((srv||[]).map(s=>[s.id,Date.parse(s.updated_at)]));
+ const conflicts=all.filter(p=>srvMap.has(p.id)&&(p.serverUpdated===undefined||srvMap.get(p.id)>p.serverUpdated+1000));
+ const rows=all.filter(p=>!conflicts.includes(p));
+ if(!rows.length)return conflicts;
+ const identities=rows.map(p=>({id:p.id,clinic_id:cloudProfile.clinic_id,nom:p.nom,prenom:p.prenom,naissance:p.naissance||null,annee:p.annee?Number(p.annee):null,sexe:p.sexe||null,tel:p.tel||null,adresse:p.adresse||null,frais:p.services||[],created_by:p.created_by||S.user.id,updated_at:new Date(p.updated||Date.now()).toISOString()}));
+ const {error:ie}=await clinicSB.from('patient_identity').upsert(identities,{onConflict:'id'});if(ie)throw ie;
+ if(isDoc()){
+   const medical=rows.map(p=>({patient_id:p.id,clinic_id:cloudProfile.clinic_id,atcd_med:p.atcdMed||null,atcd_chir:p.atcdChir||null,allergies:p.allergies||null,traitements:p.traitements||null,notes:p.notes||null,prescriptions:p.prescriptions||[],consultations:p.consultations||[],examens:p.examens||[],updated_at:new Date(p.updated||Date.now()).toISOString()}));
+   const {error:me}=await clinicSB.from('patient_medical').upsert(medical,{onConflict:'patient_id'});if(me)throw me;
+ }
+ return conflicts;
+}
+function serverToLocal(r,m){
+ return {id:r.id,serverUpdated:Date.parse(r.updated_at)||0,nom:r.nom,prenom:r.prenom,naissance:r.naissance||'',annee:r.annee||'',sexe:r.sexe||'',tel:r.tel||'',adresse:r.adresse||'',services:Array.isArray(r.frais)?r.frais:[],created_by:r.created_by,updated:Date.parse(r.updated_at)||Date.now(),...(isDoc()?{atcdMed:m.atcd_med||'',atcdChir:m.atcd_chir||'',allergies:m.allergies||'',traitements:m.traitements||'',notes:m.notes||'',prescriptions:m.prescriptions||[],consultations:m.consultations||[],examens:m.examens||[]}:{})};
+}
+async function resolveConflict(id,keep){
+ const p=P.find(x=>x.id===id);if(!p)return;
+ if(!navigator.onLine||!clinicSB){modal('Connexion requise','<p>Connectez-vous à Internet pour résoudre ce conflit.</p>');return}
+ const {data:r,error:e}=await clinicSB.from('patient_identity').select('*').eq('id',id).single();if(e)throw e;
+ if(keep==='server'){
+   let m={};
+   if(isDoc()){const {data:md,error:me}=await clinicSB.from('patient_medical').select('*').eq('patient_id',id).maybeSingle();if(me)throw me;m=md||{};}
+   Object.assign(p,serverToLocal(r,m),{_dirty:false,_conflict:false});
+   await put('patients',Object.assign({id:p.id},await encObj(p)));
+   await audit('resolution_conflit',id,['version_serveur']);
+ }else{
+   p.serverUpdated=Date.parse(r.updated_at)||0;p._conflict=false;p._dirty=true;
+   await put('patients',Object.assign({id:p.id},await encObj(p)));
+   await audit('resolution_conflit',id,['ma_version']);
+ }
+ cur=P.find(x=>x.id===id)||null;render();
+ if(keep!=='server')syncAll().catch(e=>cloudStatus('Erreur de synchronisation : '+errMsg(e),true));
+}
+async function syncAll(){
+ if(!clinicSB||!cloudProfile||!S.user||cloudBusy)return;
+ if(!navigator.onLine){cloudStatus('Hors connexion — données conservées sur cet appareil.');return;}
+ cloudBusy=true;
+ try{
+   // Les anciennes versions utilisaient des identifiants locaux non-UUID; les convertir avant envoi à PostgreSQL.
+   const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+   for(const p of P){if(!uuidPattern.test(p.id)){const oldId=p.id;p.id=crypto.randomUUID();p._dirty=true;if(cur&&cur.id===oldId)cur=p;await delKey('patients',oldId);await put('patients',Object.assign({id:p.id},await encObj(p)));}}
+   const marker=await getOne('meta',cloudLocalKey(S.user.id));
+   const outgoing=P.filter(p=>p._dirty||!marker);
+   let conflicts=[];
+   if(outgoing.length){
+     conflicts=await cloudPushPatients(outgoing);
+     const cset=new Set(conflicts.map(c=>c.id));
+     for(const p of outgoing){
+       if(cset.has(p.id)){p._conflict=true;continue;}
+       p._dirty=false;p._conflict=false;p.serverUpdated=p.updated;
+       await put('patients',Object.assign({id:p.id},await encObj(p)));
+     }
+   }
+   const {data:ids,error:re}=await clinicSB.from('patient_identity').select('*').eq('clinic_id',cloudProfile.clinic_id).order('updated_at',{ascending:false});if(re)throw re;
+   let med=[];
+   if(isDoc()){const {data:md,error:me}=await clinicSB.from('patient_medical').select('*').eq('clinic_id',cloudProfile.clinic_id);if(me)throw me;med=md||[];}
+   const medMap=new Map(med.map(m=>[m.patient_id,m]));
+   const localMap=new Map(P.map(p=>[p.id,p]));
+   for(const r of (ids||[])){
+     const existing=localMap.get(r.id);if(existing&&existing._dirty)continue;
+     const m=medMap.get(r.id)||{};
+     const p=serverToLocal(r,m);
+     await put('patients',Object.assign({id:p.id},await encObj(p)));localMap.set(p.id,p);
+   }
+   const {data:tr,error:te}=await clinicSB.from('tarifs').select('code,label,amount').eq('clinic_id',cloudProfile.clinic_id);
+   if(!te&&tr&&tr.length)await put('meta',{k:'tarifs',v:tr.map(t=>({code:t.code,label:t.label,amount:Number(t.amount)}))});
+   P=[...localMap.values()];await put('meta',{k:cloudLocalKey(S.user.id),v:true});
+   if(['patients','patient'].includes(view)){if(cur)cur=P.find(p=>p.id===cur.id)||cur;render();}
+   const heure=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+   if(conflicts.length)cloudStatus('Conflit sur '+conflicts.length+' dossier(s) modifié(s) aussi sur un autre appareil. Vos versions sont conservées, rien n\'a été écrasé. ('+heure+')',true);
+   else cloudStatus('Synchronisation terminée · '+heure);
+ }finally{cloudBusy=false;}
+}
+window.addEventListener('online',()=>{if(cloudProfile)syncAll().catch(e=>cloudStatus('Erreur de synchronisation : '+errMsg(e),true));});
+window.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine&&cloudProfile)syncAll().catch(e=>cloudStatus('Erreur de synchronisation : '+errMsg(e),true));});
+
+</script>
+</body>
+</html>
